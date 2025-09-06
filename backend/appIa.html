@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AI Avatar Game</title>
+  <style>
+    body { margin: 0; overflow: hidden; }
+    canvas { display: block; }
+    #webcam {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 200px;
+      border: 2px solid #fff;
+    }
+  </style>
+</head>
+<body>
+  <video id="webcam" autoplay playsinline muted></video>
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.158/build/three.module.js';
+    import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.158/examples/jsm/loaders/GLTFLoader.js';
+    import * as tf from 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.14.0/dist/tf.min.js';
+
+    let scene, camera, renderer;
+    let avatars = [];
+    let clock = new THREE.Clock();
+    let jumpVelocity = 0, isJumping = false;
+
+    init();
+    loadAvatars();
+    animate();
+
+    async function init() {
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      document.body.appendChild(renderer.domElement);
+
+      // Lights
+      const light = new THREE.DirectionalLight(0xffffff, 1);
+      light.position.set(2, 5, 5);
+      scene.add(light);
+
+      // Ground
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(50, 50),
+        new THREE.MeshStandardMaterial({ color: 0x444444 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      scene.add(ground);
+
+      camera.position.set(0, 2, 5);
+
+      // Jump key
+      document.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' && !isJumping) {
+          isJumping = true;
+          jumpVelocity = 0.15;
+        }
+      });
+
+      // Webcam for AI
+      const webcam = document.getElementById('webcam');
+      navigator.mediaDevices.getUserMedia({ video: true }).then(stream => {
+        webcam.srcObject = stream;
+      });
+    }
+
+    function loadAvatars() {
+      const loader = new GLTFLoader();
+      const urls = [
+        'avatar1.glb',
+        'avatar2.glb'
+      ];
+      urls.forEach((url, i) => {
+        loader.load(url, (gltf) => {
+          const model = gltf.scene;
+          model.position.set(i * 2 - 2, 0, 0); // spread avatars
+          model.scale.set(1, 1, 1);
+          scene.add(model);
+          avatars.push(model);
+        });
+      });
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const delta = clock.getDelta();
+
+      // Jump physics
+      if (isJumping) {
+        avatars.forEach(a => {
+          a.position.y += jumpVelocity;
+        });
+        jumpVelocity -= 0.01; // gravity
+        if (avatars[0].position.y <= 0) {
+          avatars.forEach(a => a.position.y = 0);
+          isJumping = false;
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // 🔹 Load TensorFlow Model (e.g. pose detection for jump gesture)
+    async function loadAI() {
+      const model = await tf.loadGraphModel(
+        'https://tfhub.dev/tensorflow/tfjs-model/movenet/singlepose/lightning/4',
+        { fromTFHub: true }
+      );
+      console.log("AI Model Loaded ✅");
+
+      // TODO: Run detection loop here
+    }
+    loadAI();
+  </script>
+</body>
+</html>
